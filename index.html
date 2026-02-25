@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Malaco-Master: The Ultimate Snail Quiz</title>
+    <style>
+        :root {
+            --bg-base: #0a110a;
+            --primary: #4ade80;
+            --primary-dark: #2d5a27;
+            --secondary: #d4a373;
+            --text: #f0f4f0;
+            --white: #ffffff;
+            --correct: #4ade80;
+            --incorrect: #ff4757;
+            --shadow: 0 15px 40px rgba(0,0,0,0.4);
+            --transition: all 0.4s cubic-bezier(0.23, 1, 0.32, 1);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at center, #1a2e1a 0%, #0a110a 100%);
+            color: var(--text);
+            line-height: 1.6;
+            overflow-x: hidden;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* FOREGROUND CANVAS */
+        #animation-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Crucial so we can click buttons through the animation */
+            z-index: 999; 
+        }
+
+        #app {
+            width: 100%;
+            max-width: 600px;
+            padding: 20px;
+            z-index: 10;
+            position: relative;
+        }
+
+        .glass-panel {
+            background: rgba(20, 30, 20, 0.85);
+            backdrop-filter: blur(15px);
+            border-radius: 32px;
+            padding: 40px;
+            box-shadow: var(--shadow);
+            border: 1px solid rgba(255,255,255,0.1);
+            position: relative;
+            overflow: hidden;
+            transition: var(--transition);
+        }
+
+        h1 { font-size: 2.8rem; color: var(--primary); margin-bottom: 1rem; font-weight: 800; letter-spacing: -0.02em; text-shadow: 0 0 20px rgba(74, 222, 128, 0.3); }
+        p { margin-bottom: 1.5rem; color: #a1a1a1; }
+
+        .btn {
+            display: inline-block;
+            padding: 16px 32px;
+            background: var(--primary-dark);
+            color: white;
+            border: 1px solid var(--primary);
+            border-radius: 16px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: var(--transition);
+            text-align: center;
+            width: 100%;
+            margin-top: 10px;
+            box-shadow: 0 4px 0px #1a3617;
+        }
+
+        .btn:hover { background: var(--primary); color: #000; transform: translateY(-3px); box-shadow: 0 8px 20px rgba(74, 222, 128, 0.4); }
+        .btn:active { transform: translateY(0); }
+
+        .btn-option {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text);
+            border: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 15px;
+            text-align: left;
+            padding: 20px;
+            font-size: 1rem;
+        }
+
+        .btn-option:hover { background: rgba(255, 255, 255, 0.1); border-color: var(--primary); }
+
+        .btn-option.selected-correct { background: var(--correct) !important; color: #000 !important; font-weight: 800; border-color: var(--white); box-shadow: 0 0 30px var(--correct); }
+        .btn-option.selected-incorrect { background: var(--incorrect) !important; color: #fff !important; font-weight: 800; border-color: var(--white); box-shadow: 0 0 30px var(--incorrect); }
+        .btn-option.disabled { cursor: not-allowed; opacity: 0.5; }
+
+        .header-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; font-size: 0.85rem; font-weight: 700; text-transform: uppercase; color: var(--primary); }
+        .difficulty-badge { padding: 6px 16px; border-radius: 20px; color: white; font-size: 0.75rem; letter-spacing: 0.05em; }
+        .diff-easy { background: #22c55e; }
+        .diff-intermediate { background: #eab308; }
+        .diff-expert { background: #f97316; }
+        .diff-superexpert { background: #ef4444; }
+
+        .progress-container { width: 100%; height: 8px; background: rgba(255,255,255,0.05); border-radius: 4px; margin-bottom: 30px; overflow: hidden; }
+        #progress-bar { height: 100%; background: linear-gradient(90deg, var(--primary-dark), var(--primary)); width: 0%; transition: width 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+        #feedback { margin-top: 25px; padding: 25px; border-radius: 24px; display: none; animation: slideUp 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); position: relative; z-index: 20; }
+        .feedback-correct { background: rgba(74, 222, 128, 0.15); border: 1px solid var(--correct); }
+        .feedback-incorrect { background: rgba(255, 71, 87, 0.15); border: 1px solid var(--incorrect); }
+        #explanation { font-size: 1rem; margin-top: 10px; color: #d1d1d1; }
+
+        .result-score { font-size: 5rem; font-weight: 900; color: var(--primary); text-align: center; margin: 10px 0; }
+        .result-rank { text-align: center; font-weight: 700; font-size: 1.5rem; margin-bottom: 30px; color: var(--secondary); }
+
+        @keyframes slideUp { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 10%, 30%, 50%, 70%, 90% { transform: translateX(-10px); } 20%, 40%, 60%, 80% { transform: translateX(10px); } }
+        .shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+
+        @media (max-width: 480px) {
+            .glass-panel { padding: 30px 20px; }
+            h1 { font-size: 2rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="animation-canvas"></canvas>
+
+    <div id="app">
+        <!-- JS will render content here -->
+    </div>
+
+    <script>
+        const quizData = [
+            // EASY
+            { q: "Most snails belong to which taxonomic class of mollusks?", a: ["Cephalopoda", "Gastropoda", "Bivalvia", "Crustacea"], c: 1, e: "The name 'Gastropoda' comes from the Greek for 'stomach' and 'foot', describing their unique anatomy.", d: "Easy" },
+            { q: "What is the name of the specialized, ribbon-like tongue covered in tiny teeth that snails use to scrape food?", a: ["Mandible", "Proboscis", "Radula", "Cilium"], c: 2, e: "The radula acts like a biological file, allowing snails to grate plant matter or even drill through shells.", d: "Easy" },
+            { q: "Snails produce a layer of mucus (slime) primarily to:", a: ["Communicate with other snails", "Reduce friction and protect their bodies", "Digest food outside the body", "Build their shells"], c: 1, e: "Mucus provides vital lubrication that allows snails to travel over rough or sharp surfaces without injury.", d: "Easy" },
+            { q: "Which of these is the primary material found in a snail’s shell?", a: ["Keratin", "Chitin", "Calcium Carbonate", "Silica"], c: 2, e: "Snails extract calcium from their environment to construct and repair their sturdy calcium carbonate shells.", d: "Easy" },
+            { q: "What do you call a 'snail' that lacks a visible external shell?", a: ["Nudibranch", "Larva", "Slug", "Cuttlefish"], c: 2, e: "Biologically, slugs are gastropods that have evolved to have a reduced, internal, or completely absent shell.", d: "Easy" },
+            // INTERMEDIATE
+            { q: "What is 'estivation' in the context of snail behavior?", a: ["The process of laying eggs", "A state of dormancy during hot/dry periods", "The shedding of a shell", "Deep-sea migration"], c: 1, e: "Estivation allows snails to survive extreme heat or drought by sealing themselves in their shells.", d: "Intermediate" },
+            { q: "Most land snails are hermaphroditic. What does this mean?", a: ["They reproduce by cloning", "They change sex once", "They have both male and female organs", "They don't need a mate"], c: 2, e: "While they possess both organs, they typically still mate with a partner to exchange genetic material.", d: "Intermediate" },
+            { q: "The 'Love Dart' (gypsobelum) is a structure used by some land snails during:", a: ["Self-defense", "Feeding", "Mating rituals", "Burrowing"], c: 2, e: "Snails 'fire' these darts to deliver hormones that increase the likelihood of their sperm being successful.", d: "Intermediate" },
+            { q: "Where are a land snail’s primary eyes located?", a: ["Base of the foot", "Tips of the longer upper tentacles", "Tips of the shorter lower tentacles", "Inside the mantle cavity"], c: 1, e: "The upper tentacles house the eyes (ommatophores), while the lower pair focuses on smell and touch.", d: "Intermediate" },
+            { q: "Which of the following is a major predator of land snails?", a: ["Butterflies", "Earthworms", "Thrushes (birds)", "Dragonflies"], c: 2, e: "Thrushes are clever predators that use stones as 'anvils' to smash snail shells open.", d: "Intermediate" },
+            // EXPERT
+            { q: "What is 'torsion,' a defining characteristic of gastropod development?", a: ["The spiral shape of the shell", "The 180° rotation of the visceral mass", "How a snail retreats into its shell", "The hardening of the operculum"], c: 1, e: "Torsion is a developmental shift that results in the mantle cavity being positioned above the head.", d: "Expert" },
+            { q: "The Scaly-foot Snail (Chrysomallon squamiferum) is unique because its shell is infused with:", a: ["Gold", "Iron sulfides", "Aluminum oxide", "Copper sulfate"], c: 1, e: "Found near hydrothermal vents, this snail creates a metallic armor using iron sulfides from the water.", d: "Expert" },
+            { q: "Which organ do Pulmonate snails use to breathe, acting as a simplified lung?", a: ["Ctenidium", "Pneumostome", "Nephridium", "Osphradium"], c: 1, e: "The pneumostome is the opening to the mantle cavity which air-breathing snails use like a lung.", d: "Expert" },
+            { q: "Cone snails (Conus) are dangerous to humans primarily because of their:", a: ["Sharp shells", "Parasitic larvae", "Complex neurotoxic venom", "Malaria transmission"], c: 2, e: "Cone snails use a harpoon-like radula tooth to inject powerful, potentially lethal conotoxins into prey.", d: "Expert" },
+            { q: "In gastropods, the 'operculum' serves what purpose?", a: ["A light-detecting organ", "A 'trapdoor' to seal the shell", "A hinge for two shells", "A reproductive canal"], c: 1, e: "The operculum is a tough plate that acts as a defensive door when the snail retreats inside its shell.", d: "Expert" },
+            // SUPER EXPERT
+            { q: "Most snail shells are 'dextral.' What does this term mean?", a: ["The shell has no whorls", "It coils to the left", "It coils to the right", "The shell is internal"], c: 2, e: "Dextral shells coil clockwise; when held with the apex up, the opening is on the right side.", d: "Super Expert" },
+            { q: "The Potamididae family are unique for inhabiting what specific ecosystem?", a: ["High-altitude alpine lakes", "Mangrove forests/brackish mudflats", "Desert sand dunes", "Abyssal plains"], c: 1, e: "These snails are highly specialized for the harsh, tidal, and salty conditions of mangrove swamps.", d: "Super Expert" },
+            { q: "What is the 'columella' in a gastropod shell?", a: ["Outermost shell layer", "The central pillar of the coil", "The first smallest whorl", "The lip of the opening"], c: 1, e: "The columella is the central axis around which the snail's shell whorls spiral.", d: "Super Expert" },
+            { q: "Which gastropod is known for 'kleptoplasty' (stealing chloroplasts for photosynthesis)?", a: ["Helix aspersa", "Elysia chlorotica", "Pomacea canaliculata", "Lymnaea stagnalis"], c: 1, e: "Elysia chlorotica steals chloroplasts from algae, allowing it to live off solar energy for months.", d: "Super Expert" },
+            { q: "The 'protoconch' refers specifically to which part of a snail's life history?", a: ["Adult reproductive organ", "The larval or embryonic shell", "The final whorl", "A juvenile mucus trail"], c: 1, e: "The protoconch is the embryonic shell present from birth, found at the very tip of the adult shell.", d: "Super Expert" }
+        ];
+
+        let state = {
+            currentQuestion: 0,
+            score: 0,
+            answered: false,
+            quizActive: false
+        };
+
+        const app = document.getElementById('app');
+
+        function render() {
+            if (!state.quizActive && state.currentQuestion === 0) renderStart();
+            else if (state.currentQuestion < quizData.length) renderQuestion();
+            else renderResults();
+        }
+
+        function renderStart() {
+            app.innerHTML = `
+                <div class="glass-panel" style="text-align: center;">
+                    <div style="font-size: 70px; margin-bottom: 20px;">🐌</div>
+                    <h1>Malaco-Master</h1>
+                    <p>Welcome, Researcher. You are about to undergo a rigorous evaluation of your gastropod expertise across 20 tiers of difficulty.</p>
+                    <button class="btn" onclick="startQuiz()">Begin Evaluation</button>
+                </div>
+            `;
+        }
+
+        function renderQuestion() {
+            const q = quizData[state.currentQuestion];
+            const progress = ((state.currentQuestion + 1) / quizData.length) * 100;
+            const diffClass = q.d.toLowerCase().replace(' ', '');
+
+            app.innerHTML = `
+                <div class="progress-container"><div id="progress-bar" style="width: ${progress}%"></div></div>
+                <div class="glass-panel" id="question-card">
+                    <div class="header-meta">
+                        <span>Tier ${state.currentQuestion + 1} / 20</span>
+                        <span class="difficulty-badge diff-${diffClass}">${q.d}</span>
+                    </div>
+                    <h2 style="margin-bottom: 25px; font-size: 1.4rem; color: #fff;">${q.q}</h2>
+                    <div id="options">
+                        ${q.a.map((opt, i) => `
+                            <button class="btn btn-option ${state.answered ? 'disabled' : ''}" 
+                                onclick="handleAnswer(${i})" 
+                                id="opt-${i}">
+                                <span style="color:var(--primary); font-weight:bold; margin-right:10px;">${String.fromCharCode(65 + i)}</span> ${opt}
+                            </button>
+                        `).join('')}
+                    </div>
+                    <div id="feedback">
+                        <h3 id="feedback-title" style="font-size: 1.2rem;"></h3>
+                        <p id="explanation">${q.e}</p>
+                        <button class="btn" onclick="nextQuestion()" style="margin-top:20px;">Advance to Next Tier</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderResults() {
+            const percentage = Math.round((state.score / quizData.length) * 100);
+            let rank = percentage >= 90 ? "Arch-Malacologist" : percentage >= 70 ? "Field Specialist" : percentage >= 50 ? "Hobbyist Collector" : "Larval Apprentice";
+            let icon = percentage >= 90 ? "🐚" : "🐌";
+
+            app.innerHTML = `
+                <div class="glass-panel" style="text-align: center;">
+                    <div style="font-size: 80px;">${icon}</div>
+                    <h1>Evaluation Finalized</h1>
+                    <div class="result-score">${state.score}/20</div>
+                    <div class="result-rank">${rank}</div>
+                    <p>Your expertise level: <strong>${percentage}%</strong></p>
+                    <button class="btn" onclick="resetQuiz()">Re-run Evaluation</button>
+                </div>
+            `;
+        }
+
+        function startQuiz() { state.quizActive = true; render(); }
+
+        function handleAnswer(index) {
+            if (state.answered) return;
+            state.answered = true;
+            const q = quizData[state.currentQuestion];
+            const isCorrect = index === q.c;
+            if (isCorrect) state.score++;
+
+            const feedbackDiv = document.getElementById('feedback');
+            const card = document.getElementById('question-card');
+            feedbackDiv.style.display = 'block';
+
+            if (isCorrect) {
+                document.getElementById(`opt-${index}`).classList.add('selected-correct');
+                feedbackDiv.className = 'feedback-correct';
+                document.getElementById('feedback-title').innerText = "✓ ACCURATE DATA";
+                triggerSnailAnimation(true);
+            } else {
+                document.getElementById(`opt-${index}`).classList.add('selected-incorrect');
+                document.getElementById(`opt-${q.c}`).classList.add('selected-correct');
+                feedbackDiv.className = 'feedback-incorrect';
+                document.getElementById('feedback-title').innerText = "✗ ERRONEOUS FINDING";
+                card.classList.add('shake');
+                triggerSnailAnimation(false);
+            }
+        }
+
+        function nextQuestion() { state.currentQuestion++; state.answered = false; render(); }
+        function resetQuiz() { state = { currentQuestion: 0, score: 0, answered: false, quizActive: false }; render(); }
+
+        /**
+         * SPECTACULAR SNAIL ANIMATION ENGINE
+         */
+        const canvas = document.getElementById('animation-canvas');
+        const ctx = canvas.getContext('2d');
+        let elements = [];
+
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        window.onresize = resize; resize();
+
+        class SnailSpirit {
+            constructor(x, y, isCorrect) {
+                this.x = x; this.y = y;
+                this.type = isCorrect ? 'spirit' : 'splat';
+                this.size = Math.random() * 40 + 20;
+                this.angle = Math.random() * Math.PI * 2;
+                this.velocity = Math.random() * 10 + 5;
+                this.alpha = 1;
+                this.rotation = 0;
+                this.color = isCorrect ? `hsl(${Math.random()*60 + 100}, 80%, 60%)` : '#ff4757';
+            }
+            update() {
+                this.x += Math.cos(this.angle) * this.velocity;
+                this.y += Math.sin(this.angle) * this.velocity;
+                this.alpha -= 0.015;
+                this.rotation += 0.1;
+                this.velocity *= 0.96;
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.font = `${this.size}px serif`;
+                ctx.fillText(this.type === 'spirit' ? '🐌' : '💧', 0, 0);
+                ctx.restore();
+            }
+        }
+
+        class ShellSpiral {
+            constructor(x, y, color) {
+                this.x = x; this.y = y; this.color = color;
+                this.progress = 0;
+                this.alpha = 1;
+            }
+            update() {
+                this.progress += 0.05;
+                if (this.progress > 1) this.alpha -= 0.02;
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.beginPath();
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 10;
+                ctx.lineCap = 'round';
+                ctx.globalAlpha = this.alpha;
+                for (let i = 0; i < 200 * Math.min(this.progress, 1); i++) {
+                    let a = 0.1 * i;
+                    let r = (1 + a) * 4;
+                    let px = r * Math.cos(a);
+                    let py = r * Math.sin(a);
+                    ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        class SaltCrystal {
+            constructor(x, y) {
+                this.x = x; this.y = y;
+                this.vy = Math.random() * 15 + 10;
+                this.size = Math.random() * 8 + 4;
+                this.alpha = 1;
+            }
+            update() { this.y += this.vy; this.alpha -= 0.01; }
+            draw() {
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(this.x, this.y, this.size, this.size);
+            }
+        }
+
+        function triggerSnailAnimation(isCorrect) {
+            const centerX = window.innerWidth / 2;
+            const centerY = window.innerHeight / 2;
+
+            if (isCorrect) {
+                // BIG SPECTACULAR SPIRAL
+                elements.push(new ShellSpiral(centerX, centerY, '#4ade80'));
+                // EXPLODING SNAILS
+                for (let i = 0; i < 40; i++) elements.push(new SnailSpirit(centerX, centerY, true));
+            } else {
+                // SALT ATTACK (Snail nightmare)
+                for (let i = 0; i < 100; i++) elements.push(new SaltCrystal(Math.random() * window.innerWidth, -50));
+                // OOZE SPLATS
+                for (let i = 0; i < 30; i++) elements.push(new SnailSpirit(centerX, centerY, false));
+            }
+        }
+
+        function animateLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            elements = elements.filter(e => e.alpha > 0);
+            elements.forEach(e => { e.update(); e.draw(); });
+            requestAnimationFrame(animateLoop);
+        }
+
+        window.onload = () => { render(); animateLoop(); };
+    </script>
+</body>
+</html>
+
